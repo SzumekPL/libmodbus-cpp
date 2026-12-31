@@ -1,0 +1,37 @@
+/* What libmodbus's autotools build puts in config.h, only the macros its sources use. The values come from
+   the checks in CMakeLists.txt. Force-included before everything else, as upstream does. */
+#pragma once
+#define _GNU_SOURCE /* accept4 */
+#cmakedefine HAVE_ACCEPT4
+#cmakedefine HAVE_GAI_STRERROR
+#cmakedefine HAVE_NETINET_IN_H
+#cmakedefine HAVE_NETINET_IP_H
+#cmakedefine HAVE_STRLCPY
+#cmakedefine HAVE_STRUCT_TERMIOS2
+#cmakedefine01 HAVE_DECL_TIOCM_RTS
+#cmakedefine01 HAVE_DECL_TIOCSRS485
+
+#ifdef _WIN32
+/* libmodbus 3.2.0 refuses every socket with `s >= FD_SETSIZE`. That is right on POSIX, where fd_set is a bit
+   array indexed by the socket. On Windows a socket is a handle, usually above 64 (FD_SETSIZE), and fd_set is a
+   list with room for 64 of them; libmodbus puts one in. So let winsock2.h declare fd_set as usual, then lift
+   the limit for libmodbus's own comparison. Without this no TCP connection can be opened on Windows. */
+#include <winsock2.h>
+#undef FD_SETSIZE
+#define FD_SETSIZE 0x7fffffff
+
+/* libmodbus closes a socket that has failed before it returns, and a successful closesocket() sets
+   WSAGetLastError() to 0: the reason would be lost ("port in use", "connection refused" over IPv6). */
+static __inline int modbus_closesocket(SOCKET s)
+{
+    const int error = WSAGetLastError();
+    const int rc = closesocket(s);
+    WSASetLastError(error);
+    return rc;
+}
+#define closesocket modbus_closesocket
+#endif
+
+#ifdef _MSC_VER
+#define dllexport /* modbus.h marks its functions __declspec(dllexport); a static library must not export them */
+#endif
